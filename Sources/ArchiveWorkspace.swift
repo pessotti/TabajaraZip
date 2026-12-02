@@ -40,12 +40,43 @@ import QuickLookUI
             if showsWindows { existing.showWindow(nil); existing.window?.deminiaturize(nil); existing.window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true) }
             return existing
         }
+        let previousWindows = Set(controllers.map(ObjectIdentifier.init))
         // Reuse an untouched welcome window, never another archive or a pending edit.
-        let controller = controllers.first { !$0.archiveDocument.opened && !$0.archiveDocument.busy && !$0.archiveDocument.dirty && $0.archiveDocument.archiveURL == nil } ?? makeWindow()
+        let controller = controllers.first { !$0.archiveDocument.opened && !$0.archiveDocument.busy && !$0.archiveDocument.dirty && !$0.openingRequestActive && $0.archiveDocument.archiveURL == nil } ?? makeWindow()
         activeDocument = controller.archiveDocument
         if showsWindows { controller.showWindow(nil); controller.window?.makeKeyAndOrderFront(nil) }
         controller.pendingOpenURL = url
-        controller.archiveDocument.open(url,password:password)
+        if showsWindows && url.pathExtension.lowercased() == "zip" {
+            controller.openingRequestActive = true
+            let alert = NSAlert(); alert.messageText = url.lastPathComponent
+            alert.informativeText = "Escolha como abrir o ZIP. A extração será feita na pasta onde ele está. " + (previousWindows.isEmpty ? "O aplicativo será encerrado após o sucesso." : "As janelas que já estavam abertas serão mantidas.")
+            alert.addButton(withTitle:"Extrair"); alert.addButton(withTitle:"Extrair como pasta"); alert.addButton(withTitle:"Abrir arquivo"); alert.addButton(withTitle:"Cancelar")
+            alert.buttons[0].keyEquivalent = ""; alert.buttons[2].keyEquivalent = "\r"; alert.buttons[3].keyEquivalent = "\u{1b}"
+            alert.beginSheetModal(for:controller.window!) { [weak self,weak controller] response in
+                guard let self, let controller else { return }
+                if response == .alertThirdButtonReturn {
+                    controller.openingRequestActive = false
+                    controller.archiveDocument.open(url,password:password)
+                } else if response == .alertFirstButtonReturn || response == .alertSecondButtonReturn {
+                    controller.archiveDocument.extractOnOpening(url,asFolder:response == .alertSecondButtonReturn,password:password) { [weak controller] success in
+                        guard let controller else { return }
+                        controller.openingRequestActive = false; controller.pendingOpenURL = nil
+                        if success {
+                            let others = self.controllers.filter { $0 !== controller }
+                            if previousWindows.isEmpty && others.isEmpty {
+                                // Leave the completion callback before asking AppKit to terminate.
+                                DispatchQueue.main.async {
+                                    guard self.controllers.allSatisfy({ $0 === controller }) else { controller.close(); return }
+                                    NSApp.terminate(nil)
+                                }
+                            }
+                            else if !previousWindows.contains(ObjectIdentifier(controller)) { controller.close() }
+                        }
+                    }
+                } else { controller.openingRequestActive = false; controller.pendingOpenURL = nil }
+                self.activeDocument = controller.archiveDocument
+            }
+        } else { controller.archiveDocument.open(url,password:password) }
         return controller
     }
     static func sameFile(_ first: URL, _ second: URL) -> Bool {
@@ -110,6 +141,7 @@ struct ArchiveWindowRoot: View {
 @MainActor final class ArchiveWindowController: NSWindowController, NSWindowDelegate {
     let archiveDocument: ArchiveDocument
     weak var workspace: ArchiveWorkspace?
+    var openingRequestActive = false
     var pendingOpenURL: URL?
     init(document: ArchiveDocument, workspace: ArchiveWorkspace) {
         self.archiveDocument = document; self.workspace = workspace
@@ -125,7 +157,7 @@ struct ArchiveWindowRoot: View {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func updateTitle() {
-        if !archiveDocument.busy { pendingOpenURL = nil }
+        if !archiveDocument.busy && !openingRequestActive { pendingOpenURL = nil }
         window?.title = archiveDocument.archiveURL?.lastPathComponent ?? (archiveDocument.opened ? "Novo arquivo — TabajaraZip" : "TabajaraZip")
         window?.representedURL = archiveDocument.archiveURL
         window?.isDocumentEdited = archiveDocument.dirty

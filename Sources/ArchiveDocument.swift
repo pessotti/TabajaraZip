@@ -274,7 +274,7 @@ enum ArchiveViewMode: String, CaseIterable, Identifiable {
         if error is CancellationError { status = "Operação cancelada. Alterações desta operação foram desfeitas." }
         else { self.error = error.localizedDescription; status = "Operação interrompida" }
     }
-    func job<T: Sendable>(_ title: String, work: @escaping @Sendable (JobControl, @escaping JobProgress) throws -> T, done: @escaping (T) -> Void) {
+    func job<T: Sendable>(_ title: String, work: @escaping @Sendable (JobControl, @escaping JobProgress) throws -> T, done: @escaping (T) -> Void, onFailure: ((Error) -> Void)? = nil) {
         guard !busy, saveReview == nil else { return }
         busy = true; cancelling = false; progress = -1; status = title; control = JobControl()
         let token = control
@@ -285,7 +285,7 @@ enum ArchiveViewMode: String, CaseIterable, Identifiable {
             do {
                 let result = try await Task.detached(priority:.userInitiated) { try work(token,update) }.value
                 busy = false; cancelling = false; progress = 1; status = "Pronto. Serviço Tabajara concluído."; done(result)
-            } catch { busy = false; cancelling = false; fail(error,operation:title) }
+            } catch { busy = false; cancelling = false; fail(error,operation:title); onFailure?(error) }
         }
     }
     func preferredSaveOptions() -> SaveOptions {
@@ -356,6 +356,37 @@ enum ArchiveViewMode: String, CaseIterable, Identifiable {
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
             self.status = "\(index.entries.count) itens • Conteúdo carregado sob demanda"
         })
+    }
+    func extractOnOpening(_ url: URL, asFolder: Bool, password supplied: String? = nil, completion: @escaping (Bool) -> Void) {
+        guard !busy else { return }
+        let temp: URL
+        do { temp = try newSession() } catch { fail(error); completion(false); return }
+        job("Verificando conteúdo do ZIP…",work:{ control,_ in
+            try ArchiveEngine.resolve(url,in:temp,password:supplied,control:control)
+        },done:{ [weak self] index,source in
+            guard let self else { ArchiveEngine.removeTemporary(temp); completion(false); return }
+            var pass = supplied
+            if index.encrypted && pass == nil {
+                guard let entered = self.askPassword() else { ArchiveEngine.removeTemporary(temp); completion(false); return }
+                pass = entered
+            }
+            let destination = ArchiveEngine.openingExtractionDestination(url,entries:index.entries,asFolder:asFolder)
+            let resolver = ConflictPrompter(policy:self.conflict), secret = pass
+            self.job("Extraindo ZIP…",work:{ control,update in
+                defer { ArchiveEngine.removeTemporary(temp) }
+                let created = !ArchiveEngine.itemExists(destination)
+                try FileManager.default.createDirectory(at:destination,withIntermediateDirectories:true)
+                do {
+                    try ArchiveEngine.extract(entries:index.entries,archive:source,password:secret,destination:destination,conflict:.ask,control:control,progress:update,resolveConflict:{ entry,target in
+                        try resolver.choose(incoming:ConflictDetails.entry(entry,in:index.entries),existing:ConflictDetails.disk(target,control:control))
+                    })
+                } catch { if created { _ = rmdir(destination.path) }; throw error }
+                return destination
+            },done:{ [weak self] destination in
+                self?.status = "Extração concluída: " + destination.path
+                completion(true)
+            },onFailure:{ _ in completion(false) })
+        },onFailure:{ _ in ArchiveEngine.removeTemporary(temp); completion(false) })
     }
     func openWithPassword() {
         let p = NSOpenPanel(); p.message = "Escolha o arquivo protegido por senha."

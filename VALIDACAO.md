@@ -144,3 +144,12 @@ Validação:
 - Corrigida a identificação de pastas somente leitura em 7z (`RD`), antes confundidas com arquivos. Testes preservam também o modo 555 dessas pastas.
 
 - Preserva também `._Icon\r`, inclusive quando a enumeração padrão do macOS oculta o arquivo AppleDouble associado.
+
+## Versão 2.7.0 — Abertura com extração rápida
+
+- Diálogo nativo antes do carregamento do editor, incluindo abertura pelo Finder, recentes e painel Abrir. Arquivos já abertos continuam focando a janela existente.
+- Destino ao lado do ZIP ou subpasta condicional baseada nas raízes do índice, incluindo pastas implícitas.
+- Progresso e cancelamento, senhas, conflitos e tratamento de erros; encerramento somente após sucesso e sem janelas anteriores.
+- `test-opening-extraction.sh`: extração direta, pasta única, múltiplas raízes, senha, editor não carregado e cancelamento preservando o ZIP.
+
+Validação final: `test.sh`, `test-workspace.sh` e `test-opening-extraction.sh` concluídos com código 0. Na interface instalada, abertura pelo Finder sem janelas encerrou o aplicativo após extrair; com janela inicial ou editor já aberto, a janela anterior permaneceu. Verificados também Abrir arquivo e conflito com tamanho/data. A saída sem mudanças pendentes usa resposta imediata do AppKit para evitar permanecer aguardando encerramento.

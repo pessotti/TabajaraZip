@@ -373,6 +373,13 @@ extension Notification.Name {
     func application(_ application: NSApplication, open urls: [URL]) { for url in urls { ArchiveWorkspace.shared.openArchive(url) } }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { ArchiveWorkspace.shared.welcomeIfNeeded(); return true }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+        let documents = ArchiveWorkspace.shared.controllers.map(\.archiveDocument)
+        if documents.allSatisfy({ !$0.busy && !$0.dirty && $0.saveReview == nil && !$0.editorVisible && $0.external.isEmpty }) {
+            do {
+                for doc in documents { try doc.discardSessionForExit() }
+                return .terminateNow
+            } catch { ArchiveWorkspace.shared.activeDocument?.fail(error); return .terminateCancel }
+        }
         DispatchQueue.main.async { ArchiveWorkspace.shared.prepareToTerminate { approved in NSApp.reply(toApplicationShouldTerminate:approved) } }
         return .terminateLater
     }

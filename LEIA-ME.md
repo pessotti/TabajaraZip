@@ -157,3 +157,9 @@ Conflitos de extração incluem links simbólicos quebrados. Itens existentes s�
 ## Permissões e ícones do Finder (2.6.7)
 
 Scripts e arquivos executáveis preservam os bits POSIX de execução ao compactar e extrair; pastas somente leitura também são reconhecidas corretamente. Bits especiais de privilégio não são restaurados. Os nomes especiais `Icon\r` e `._Icon\r` do Finder deixam de bloquear a operação e seus dados são preservados. Nos pacotes que contêm esses nomes, algumas extrações seletivas precisam ler o fluxo completo do arquivo compactado.
+
+## Escolha ao abrir ZIPs (2.7.0)
+
+Ao abrir um ZIP, o diálogo oferece Extrair, Extrair como pasta e Abrir arquivo. Extrair usa a pasta onde o ZIP está. Extrair como pasta verifica o índice: se existir somente uma pasta na raiz, extrai diretamente na pasta atual; caso contrário, cria/usa uma pasta com o nome do ZIP sem a extensão. Senhas, conflitos e cancelamento mantêm o tratamento usual. O editor só é carregado ao escolher Abrir arquivo.
+
+Após uma extração bem-sucedida, o app encerra se não havia janelas anteriores e nenhuma outra foi aberta durante a operação. Se já havia uma janela, ela é preservada; somente a nova janela de extração é fechada. Cancelamentos e erros não encerram o aplicativo.

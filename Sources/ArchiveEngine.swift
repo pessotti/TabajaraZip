@@ -835,6 +835,13 @@ enum ArchiveEngine {
         }
         return result
     }
+    static func openingExtractionDestination(_ archive: URL, entries: [ArchiveEntry], asFolder: Bool) -> URL {
+        let parent = archive.deletingLastPathComponent()
+        guard asFolder else { return parent }
+        let roots = entries.filter { $0.parent.isEmpty }
+        if roots.count == 1 && roots[0].directory { return parent }
+        return parent.appendingPathComponent(archive.deletingPathExtension().lastPathComponent,isDirectory:true)
+    }
     static func extract(entries: [ArchiveEntry], archive: URL?, password: String?, destination: URL,
                         conflict: Conflict, control: JobControl, progress: JobProgress, resolveConflict: (@Sendable (ArchiveEntry, URL) throws -> Conflict)? = nil) throws {
         try validateEntries(entries)
