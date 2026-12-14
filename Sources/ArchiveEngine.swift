@@ -530,7 +530,7 @@ enum ArchiveEngine {
         if entry.directory { try fm.createDirectory(at: dest, withIntermediateDirectories: true); return }
         if entry.path.split(separator:"/").contains(where:{ $0 == "Icon\r" || $0 == "._Icon\r" }), entry.staged == nil, let archive {
             let temp = try workspace(); defer { removeTemporary(temp) }
-            let prepared = try materializeZIPBatch([entry],archive:archive,password:password,stage:temp,control:control,progress:progress)
+            let prepared = try materializeBatch([entry],archive:archive,password:password,stage:temp,control:control,progress:progress)
             guard prepared.contains(entry.path) else { throw ArchiveError("Não foi possível extrair o metadado Icon\r neste formato.") }
             try copy(temp.appendingPathComponent(entry.path),to:dest,control:control,progress:progress)
         } else if let staged = entry.staged {
@@ -559,25 +559,36 @@ enum ArchiveEngine {
         for _ in 0..<8 { crc = crc & 1 == 0 ? crc >> 1 : (crc >> 1) ^ 0xedb88320 }
         return crc
     }
+    /// Formats read by one stdout stream instead of one engine process per member. Compressed TARs
+    /// (.tgz/.tbz2/.txz) arrive here as their resolved inner .tar.
+    static let batchFormats = ["zip","7z","tar"]
     /// A single stdout stream avoids both thousands of processes and trusting archive extraction paths.
-    /// ZIP order and each member's CRC/length are checked before anything reaches the destination.
-    static func materializeZIPBatch(_ entries: [ArchiveEntry], archive: URL?, password: String?, stage: URL,
+    /// Archive order and each member's length (and CRC, when the format stores one) are checked before
+    /// anything reaches the destination. TAR stores no checksum: lengths are verified, as on the per-member path.
+    static func materializeBatch(_ entries: [ArchiveEntry], archive: URL?, password: String?, stage: URL,
                                     control: JobControl, progress: JobProgress) throws -> Set<String> {
         guard let archive else { return [] }
         let icon = entries.contains { $0.staged == nil && $0.path.split(separator:"/").contains(where:{ $0 == "Icon\r" || $0 == "._Icon\r" }) }
-        guard icon || ["zip","cbz"].contains(archive.pathExtension.lowercased()) else { return [] }
+        guard icon || ["zip","cbz","7z","tar"].contains(archive.pathExtension.lowercased()) else { return [] }
         let candidates = entries.filter { !$0.directory && !$0.blockedLink && $0.staged == nil && $0.original?.isEmpty == false && $0.size >= 0 }
         guard !candidates.isEmpty && (icon || candidates.count >= 8) else { return [] }
         let stamp = try DiskStamp(archive)
         let index = try list(archive,password:password,control:control,preserveOrder:true)
-        guard index.format == "zip" || (icon && ["7z","tar","rar"].contains(index.format)) else { return [] }
+        guard batchFormats.contains(index.format) || (icon && index.format == "rar") else { return [] }
         let groups = Dictionary(grouping:candidates,by:{ $0.original! })
         let selectedMembers = index.entries.filter { !$0.directory && groups[$0.original ?? $0.path] != nil }
         let members = icon ? index.entries.filter { !$0.directory } : selectedMembers
-        guard selectedMembers.count == groups.count else { throw ArchiveError("O conteúdo do ZIP mudou. Reabra o arquivo antes de extrair.") }
-        guard members.allSatisfy({ !$0.blockedLink && ($0.checksumCRC32 != nil || (icon && (["tar","rar"].contains(index.format) || ($0.encryptionMethod ?? "").lowercased().contains("aes")))) && (icon || index.format != "zip" || !($0.encryptionMethod ?? "").lowercased().contains("aes")) }) else { return [] }
+        guard selectedMembers.count == groups.count else { throw ArchiveError("O conteúdo do arquivo compactado mudou. Reabra o arquivo antes de extrair.") }
+        func verifiable(_ member: ArchiveEntry) -> Bool {
+            guard !member.blockedLink else { return false }
+            // WinZip AES (AE-2) stores no CRC; only the Icon\r path, which has no per-member alternative, accepts it.
+            if index.format == "zip" && (member.encryptionMethod ?? "").lowercased().contains("aes") { return icon }
+            if index.format == "tar" || index.format == "rar" { return true }
+            return member.checksumCRC32 != nil || member.size == 0
+        }
+        guard members.allSatisfy(verifiable) else { return [] }
         for member in selectedMembers {
-            guard groups[member.original ?? member.path]!.allSatisfy({ $0.size == member.size && ($0.checksumCRC32 == nil || $0.checksumCRC32 == member.checksumCRC32) }) else { throw ArchiveError("O tamanho de um item mudou no ZIP. Reabra o arquivo.") }
+            guard groups[member.original ?? member.path]!.allSatisfy({ $0.size == member.size && ($0.checksumCRC32 == nil || $0.checksumCRC32 == member.checksumCRC32) }) else { throw ArchiveError("O tamanho de um item mudou no arquivo compactado. Reabra o arquivo.") }
         }
         let temp = try workspace(in:stage); defer { removeTemporary(temp) }
         let names = temp.appendingPathComponent("members.txt"), stream = temp.appendingPathComponent("contents")
@@ -585,9 +596,9 @@ enum ArchiveEngine {
         let weight = Double(candidates.count) / Double(max(entries.count,1)) * 0.8
         progress(0,"Descompactando \(members.count) arquivos…")
         try run(["x","-so","-spd"] + (icon ? [] : ["-scsUTF-8","-r-","-i@" + names.path]) + ["--",archive.path],password:password,output:stream,control:control,progress:{ value,_ in progress(value * weight * 0.75,"Descompactando \(members.count) arquivos…") })
-        guard try DiskStamp(archive) == stamp else { throw ArchiveError("O ZIP foi alterado durante a extração. Nenhum arquivo de destino foi substituído.") }
+        guard try DiskStamp(archive) == stamp else { throw ArchiveError("O arquivo compactado foi alterado durante a extração. Nenhum arquivo de destino foi substituído.") }
         var total: Int64 = 0
-        for member in members { let sum = total.addingReportingOverflow(member.size); guard !sum.overflow else { throw ArchiveError("Tamanho total do ZIP excede o limite suportado.") }; total = sum.partialValue }
+        for member in members { let sum = total.addingReportingOverflow(member.size); guard !sum.overflow else { throw ArchiveError("Tamanho total do arquivo compactado excede o limite suportado.") }; total = sum.partialValue }
         let actual = try stream.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? -1
         guard Int64(actual) == total else { throw ArchiveError("O fluxo extraído tem tamanho diferente do esperado. O destino foi preservado.") }
         let reader = try FileHandle(forReadingFrom:stream); defer { try? reader.close() }
@@ -609,7 +620,7 @@ enum ArchiveEngine {
                 while remaining > 0 {
                     try control.check()
                     let data = try reader.read(upToCount:Int(min(remaining,1_048_576))) ?? Data()
-                    guard !data.isEmpty else { throw ArchiveError("O fluxo do ZIP terminou antes do esperado.") }
+                    guard !data.isEmpty else { throw ArchiveError("O fluxo extraído terminou antes do esperado.") }
                     for byte in data { crc = crcTable[Int((crc ^ UInt32(byte)) & 0xff)] ^ (crc >> 8) }
                     try output.write(contentsOf:data); remaining -= Int64(data.count)
                 }
@@ -713,7 +724,7 @@ enum ArchiveEngine {
             && !originalEntries.contains(where:{ ($0.original != nil && $0.original != $0.path) || $0.path.split(separator:"/").contains(where:{ $0 == "Icon\r" || $0 == "._Icon\r" }) })
             && ((!options.encrypt && !originalEntries.contains(where: \.encrypted)) || encryptedDeletion)
         let changed = incremental ? wanted.filter { $0.staged != nil || $0.original != $0.path } : wanted
-        let prepared = try materializeZIPBatch(changed,archive:archive,password:originalPassword,stage:input,control:control,progress:{ value,text in progress(value * 0.625,text) })
+        let prepared = try materializeBatch(changed,archive:archive,password:originalPassword,stage:input,control:control,progress:{ value,text in progress(value * 0.625,text) })
         let remaining = changed.filter { !prepared.contains($0.path) }
         for (i,e) in remaining.enumerated() {
             progress(Double(prepared.count + i) / Double(max(changed.count,1)) * 0.50, "Preparando \(e.name)")
@@ -885,7 +896,7 @@ enum ArchiveEngine {
         try validateEntries(entries)
         let stage = try workspace(); defer { removeTemporary(stage) }
         // All contents are prepared first: wrong passwords/cancellation cannot leave half-decoded files at the destination.
-        let prepared = try materializeZIPBatch(entries,archive:archive,password:password,stage:stage,control:control,progress:progress)
+        let prepared = try materializeBatch(entries,archive:archive,password:password,stage:stage,control:control,progress:progress)
         let remaining = entries.filter { !prepared.contains($0.path) }
         for (i,e) in remaining.enumerated() {
             let completed = prepared.count + i
@@ -900,6 +911,14 @@ enum ArchiveEngine {
             return true
         }
         let destinations = roots.map { destination.appendingPathComponent($0.name) }
+        // Entries grouped under their root once, so restoring modes is linear instead of roots × entries.
+        let rootPaths = Set(roots.map(\.path))
+        var entriesByRoot: [String:[ArchiveEntry]] = [:]
+        for entry in entries {
+            var root = entry.path, parent = entry.parent
+            while !parent.isEmpty { if rootPaths.contains(parent) { root = parent }; parent = (parent as NSString).deletingLastPathComponent }
+            entriesByRoot[root,default:[]].append(entry)
+        }
         if conflict == .ask, resolveConflict == nil, let existing = destinations.first(where: { itemExists($0) }) { throw ArchiveError("Já existe \(existing.lastPathComponent). Escolha como tratar arquivos existentes nas opções de extração.") }
         try fm.createDirectory(at:destination,withIntermediateDirectories:true)
         // Commit uses a rollback journal, including replacements, so failures preserve destination contents.
@@ -937,11 +956,17 @@ enum ArchiveEngine {
                 try fm.createDirectory(at:journal,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
                 let pending = journal.appendingPathComponent("incoming-" + UUID().uuidString)
                 defer { if itemExists(pending) { removeTemporary(pending) } }
-                try copy(source,to:pending,control:control,progress:{ value,_ in progress(0.8 + (Double(i)+value)/Double(max(roots.count,1))*0.19,"Copiando \(i+1)/\(roots.count): \(e.name)") })
+                // The stage belongs to this operation: on the same volume, move it instead of copying the data
+                // a second time. Other volumes (EXDEV) fall back to the bounded, cancellable copy.
+                if rename(source.path,pending.path) != 0 {
+                    guard errno == EXDEV else { throw NSError(domain:NSPOSIXErrorDomain,code:Int(errno),userInfo:[NSFilePathErrorKey:source.path]) }
+                    try copy(source,to:pending,control:control,progress:{ value,_ in progress(0.8 + (Double(i)+value)/Double(max(roots.count,1))*0.19,"Copiando \(i+1)/\(roots.count): \(e.name)") })
+                }
+                if i % 50 == 0 || i == roots.count-1 { progress(0.8 + Double(i+1)/Double(max(roots.count,1))*0.19,"Publicando \(i+1)/\(roots.count): \(e.name)") }
                 try control.check()
                 try publishNewItem(pending,to:target)
                 created.append(target); createdByName[collisionKey(target.path),default:[]].append(target)
-                for entry in entries.filter({ $0.path == e.path || $0.path.hasPrefix(e.path + "/") }).sorted(by:{ $0.path.count > $1.path.count }) {
+                for entry in (entriesByRoot[e.path] ?? []).sorted(by:{ $0.path.count > $1.path.count }) {
                     if let mode = entry.posixMode {
                         let path = entry.path == e.path ? target : target.appendingPathComponent(String(entry.path.dropFirst(e.path.count+1)))
                         try fm.setAttributes([.posixPermissions:mode & 0o777],ofItemAtPath:path.path)
