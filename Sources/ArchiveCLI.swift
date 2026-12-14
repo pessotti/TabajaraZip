@@ -8,7 +8,7 @@ enum ArchiveCLI {
             args.removeAll { $0 == "--cli" }
             guard let command = args.first else { print(help); return }
             args.removeFirst()
-            var format = "zip", level = 5, encrypted = false, include = "", exclude = ""
+            var format: String? = nil, level = 5, encrypted = false, include = "", exclude = ""
             var volumeMB: Int? = nil
             if let i = args.firstIndex(of:"--volume-size"), i+1 < args.count { guard let value = Int(args[i+1]), value > 0 else { throw ArchiveError("Tamanho de volume inválido.") }; volumeMB = value; args.removeSubrange(i...i+1) }
             if let i = args.firstIndex(of:"--format"), i+1 < args.count { format = args[i+1]; args.removeSubrange(i...i+1) }
@@ -23,7 +23,9 @@ enum ArchiveCLI {
             switch command {
             case "list":
                 guard args.count == 1 else { throw ArchiveError(help) }
-                let index = try ArchiveEngine.list(URL(fileURLWithPath:args[0]),password:password,control:control)
+                // Resolve compressed TARs (.tar.gz/.tgz) so the listing shows their members, as for .tar.
+                let stage = try ArchiveEngine.workspace(); defer { ArchiveEngine.removeTemporary(stage) }
+                let (index,_) = try ArchiveEngine.resolve(URL(fileURLWithPath:args[0]),in:stage,password:password,control:control)
                 let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]; print(String(decoding:try encoder.encode(index.entries),as:UTF8.self))
             case "test":
                 guard args.count == 1 else { throw ArchiveError(help) }; try ArchiveEngine.test(URL(fileURLWithPath:args[0]),password:password,control:control); print("OK")
@@ -46,7 +48,7 @@ enum ArchiveCLI {
                     let (index,resolved) = try ArchiveEngine.resolve(URL(fileURLWithPath:args[1]),in:stage,password:password,control:control)
                     entries = index.entries; source = resolved
                 } else { entries = try ArchiveEngine.scan(Array(args.dropFirst()).map { URL(fileURLWithPath:$0) },prefix:"",staging:stage,control:control) }
-                var options = SaveOptions(); options.format = format; options.level = level; options.encrypt = encrypted; options.include = include; options.exclude = exclude; options.volumeMB = volumeMB
+                var options = SaveOptions(); options.format = format ?? ArchiveEngine.writeFormat(for:destination) ?? "zip"; options.level = level; options.encrypt = encrypted; options.include = include; options.exclude = exclude; options.volumeMB = volumeMB
                 _ = try ArchiveEngine.write(entries:entries,originalEntries:[],archive:source,destination:destination,options:options,password:password,originalPassword:password,expectedStamp:try source.map { try DiskStamp($0) },control:control,progress:{_,_ in}); print(ArchiveEngine.savedURL(destination,options:options).path)
             case "split":
                 guard args.count == 3, let size = Int(args[2]) else { throw ArchiveError(help) }
@@ -70,6 +72,7 @@ enum ArchiveCLI {
     --cli split ARQUIVO PASTA TAMANHO_MB       Divide em .001, .002…
     --cli join PRIMEIRO.001 DESTINO           Reúne volumes
     Opções: --format zip|7z|rar|tar|tgz|tbz2|txz --level 0|1|5|9
+            Sem --format, o formato vem do nome do destino (.tar.gz/.tgz → tgz); padrão zip.
             --volume-size MB (ZIP/7z/RAR nativos)
             --encrypt --include '*.pdf;*.txt' --exclude '*.tmp'
     Senha: TABAJARA_PASSWORD_STDIN=1, com a senha na primeira linha da entrada padrão.

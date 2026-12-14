@@ -5,7 +5,11 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     override func loadView() { self.view = NSView(frame:NSRect(x:0,y:0,width:720,height:520)) }
     func preparePreviewOfFile(at url:URL,completionHandler handler:@escaping (Error?) -> Void) {
         DispatchQueue.global(qos:.userInitiated).async {
-            let result:Result<ArchiveIndex,Error> = Result { try ArchiveEngine.list(url) }
+            // resolve() opens the TAR inside .tar.gz/.tgz, like the app; the temporary copy is removed at once.
+            let result:Result<ArchiveIndex,Error> = Result {
+                let stage = try ArchiveEngine.workspace(); defer { ArchiveEngine.removeTemporary(stage) }
+                return try ArchiveEngine.resolve(url,in:stage).0
+            }
             DispatchQueue.main.async {
                 let scroll = NSScrollView(frame:self.view.bounds); scroll.autoresizingMask = [.width,.height]; scroll.hasVerticalScroller = true
                 let text = NSTextView(frame:scroll.bounds); text.isEditable = false; text.font = .monospacedSystemFont(ofSize:12,weight:.regular); text.textContainerInset = NSSize(width:18,height:18)

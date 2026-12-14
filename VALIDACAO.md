@@ -153,3 +153,11 @@ Validação:
 - `test-opening-extraction.sh`: extração direta, pasta única, múltiplas raízes, senha, editor não carregado e cancelamento preservando o ZIP.
 
 Validação final: `test.sh`, `test-workspace.sh` e `test-opening-extraction.sh` concluídos com código 0. Na interface instalada, abertura pelo Finder sem janelas encerrou o aplicativo após extrair; com janela inicial ou editor já aberto, a janela anterior permaneceu. Verificados também Abrir arquivo e conflito com tamanho/data. A saída sem mudanças pendentes usa resposta imediata do AppKit para evitar permanecer aguardando encerramento.
+
+## TAR + Gzip (próxima versão)
+
+Verificado em Linux (Ubuntu 24.04, Swift 6.0, 7-Zip 23.01), com módulos de compatibilidade só para teste (`Darwin`/`CryptoKit`). Pendente no Mac: compilação do app/extensão, suítes com AppKit e conferência na interface.
+
+- `test-tar-gz.sh`: `.tar.gz` do Python (com `./`) e `.tgz` do `tar` do sistema; Unicode, curingas literais, pasta vazia, arquivo vazio, bit 755; extração total e parcial; `.tar.gz` truncado rejeitado; criação lida pelo `tar` do sistema; edição/salvamento no próprio `.tar.gz`, cancelamento preservando o original; conversão `.tar.gz` → ZIP → `.tgz`; nomes compostos.
+- `TABAJARA_LARGE_TGZ_TEST=1`: TAR de 4 GiB + 12 KiB dentro de gzip abre corretamente; sem a correção falhava com "Tamanho inesperado".
+- Sem regressão no Linux: `EngineTests`, `test-colon-names.sh`, `test-diagnostics.sh`.

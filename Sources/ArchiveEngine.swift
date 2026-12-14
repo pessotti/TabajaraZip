@@ -191,6 +191,27 @@ enum ArchiveEngine {
         return files.first { $0.lastPathComponent.range(of:pattern,options:.regularExpression) != nil } ?? destination.deletingPathExtension().appendingPathExtension("part1.rar")
     }
     static let fm = FileManager.default
+    static let writableFormats = ["zip","7z","rar","tar","tgz","tbz2","txz"]
+    /// Compound suffixes whose last component alone ("gz") does not name the archive format.
+    static let compoundExtensions = ["tar.gz":"tgz"]
+    /// "tar.gz" for x.tar.gz, otherwise the lowercased last extension.
+    static func archiveExtension(_ url: URL) -> String {
+        let name = url.lastPathComponent.lowercased()
+        if let compound = compoundExtensions.keys.first(where:{ name.hasSuffix("." + $0) && name.count > $0.count + 1 }) { return compound }
+        return url.pathExtension.lowercased()
+    }
+    /// Write format implied by a file name (x.tar.gz and x.tgz are both "tgz"); nil when not writable.
+    static func writeFormat(for url: URL) -> String? {
+        let ext = archiveExtension(url)
+        let format = compoundExtensions[ext] ?? ext
+        return writableFormats.contains(format) ? format : nil
+    }
+    /// File name without its archive extension, keeping compound suffixes together (x.tar.gz → x).
+    static func archiveStem(_ url: URL) -> String {
+        let name = url.lastPathComponent, ext = archiveExtension(url)
+        guard !ext.isEmpty else { return name }
+        return String(name.dropLast(ext.count + 1))
+    }
     static var tool: URL {
         if let override = ProcessInfo.processInfo.environment["TABAJARA_7ZZ"] { return URL(fileURLWithPath: override) }
         let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Tools/7zz")
@@ -431,6 +452,9 @@ enum ArchiveEngine {
         var index = try list(url,password:password,control:control)
         if ["gzip","bzip2","xz"].contains(index.format), index.entries.count == 1, let inner = index.entries.first, inner.path.lowercased().hasSuffix(".tar") {
             let source = directory.appendingPathComponent("content-" + UUID().uuidString + ".tar")
+            // Gzip stores the original size modulo 2^32 (ISIZE), so the listed size is wrong for
+            // TARs of 4 GiB or more. The decoder verifies gzip CRC and length while streaming.
+            var inner = inner; if index.format == "gzip" { inner.size = -1 }
             try materialize(inner,archive:url,password:password,to:source,control:control)
             let format = index.format == "gzip" ? "tgz" : index.format == "bzip2" ? "tbz2" : "txz"
             index = try list(source,password:password,control:control); index.format = format
@@ -658,7 +682,7 @@ enum ArchiveEngine {
                       excludeMetadata: Bool = ArchivePreferences.excludeMetadata, control: JobControl, progress: JobProgress) throws -> ArchiveIndex {
         try validateEntries(entries)
         if let size = options.volumeMB { guard ["zip","7z","rar"].contains(options.format), (1...1_000_000).contains(size) else { throw ArchiveError("Volumes nativos exigem ZIP, 7z ou RAR e tamanho entre 1 e 1.000.000 MB.") } }
-        guard ["zip","7z","rar","tar","tgz","tbz2","txz"].contains(options.format) else { throw ArchiveError("Formato de gravação não suportado.") }
+        guard writableFormats.contains(options.format) else { throw ArchiveError("Formato de gravação não suportado.") }
         if options.encrypt && (password?.isEmpty != false || !["zip","7z","rar"].contains(options.format)) { throw ArchiveError("Defina uma senha para criar ZIP, 7z ou RAR criptografado.") }
         if options.encrypt && options.format == "zip", let password, !password.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value <= 126 }) { throw ArchiveError("Para ZIP compatível com unzip, use uma senha sem acentos ou emojis. O formato 7z aceita senhas Unicode.") }
         if let archive, let expectedStamp, try DiskStamp(archive) != expectedStamp { throw ArchiveError("O arquivo original foi alterado por outro programa. Reabra-o antes de salvar.") }
@@ -830,8 +854,8 @@ enum ArchiveEngine {
     static func unique(_ url: URL) -> URL {
         var n = 2; var result = url
         while itemExists(result) {
-            let ext = url.pathExtension; let base = url.deletingPathExtension().lastPathComponent
-            result = url.deletingLastPathComponent().appendingPathComponent(base + " (\(n))" + (ext.isEmpty ? "" : "." + ext)); n += 1
+            let ext = archiveExtension(url); let base = archiveStem(url)
+            result = url.deletingLastPathComponent().appendingPathComponent(base + " (\(n))" + (ext.isEmpty ? "" : "." + String(url.lastPathComponent.suffix(ext.count)))); n += 1
         }
         return result
     }
@@ -840,7 +864,7 @@ enum ArchiveEngine {
         guard asFolder else { return parent }
         let roots = entries.filter { $0.parent.isEmpty }
         if roots.count == 1 && roots[0].directory { return parent }
-        return parent.appendingPathComponent(archive.deletingPathExtension().lastPathComponent,isDirectory:true)
+        return parent.appendingPathComponent(archiveStem(archive),isDirectory:true)
     }
     static func extract(entries: [ArchiveEntry], archive: URL?, password: String?, destination: URL,
                         conflict: Conflict, control: JobControl, progress: JobProgress, resolveConflict: (@Sendable (ArchiveEntry, URL) throws -> Conflict)? = nil) throws {

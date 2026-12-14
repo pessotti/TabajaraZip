@@ -60,3 +60,12 @@
 - Verificação de todo o conjunto antes de publicar, cancelamento e reversão das partes já movidas em caso de falha.
 - Conjuntos existentes preservados; alterações exigem outro nome. Segmentação binária antiga permanece separada.
 - Motor RAR externo selecionável em Ajustes → Avançado; executável proprietário não acompanha o app nem o repositório.
+
+## TAR + Gzip (próxima versão)
+
+- `.tar.gz` e `.tgz` tratados como o mesmo formato (`tgz`) em abrir, listar, extrair, compactar, converter e salvar.
+- Salvar um `.tar.gz` aberto grava no próprio arquivo, sem forçar Salvar como; o nome sugerido mantém `.tar.gz` e o painel aceita esse sufixo.
+- Pasta de extração, extração em lote e "Manter ambos" tratam `.tar.gz` como uma extensão só (`fotos.tar.gz` → `fotos`, `copia (2).tar.gz`).
+- TAR interno de 4 GiB ou mais: o tamanho do gzip (ISIZE, módulo 2³²) não é mais usado como esperado.
+- CLI: `list` mostra os membros do TAR interno; `create`/`convert` sem `--format` usam o formato do nome do destino.
+- Quick Look e tipos de documento declaram `org.gnu.gnu-zip-tar-archive` e gzip.
