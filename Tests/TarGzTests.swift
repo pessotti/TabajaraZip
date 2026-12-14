@@ -25,7 +25,7 @@ import Foundation
   try check(ArchiveEngine.openingExtractionDestination(root.appendingPathComponent("fotos.tar.gz"),entries:flat,asFolder:true).lastPathComponent == "fotos","opening destination folder without .tar")
   print("PASS names: .tar.gz/.tgz format, stem, keep both and extraction folder")
 
-  for name in ["python.tar.gz","system.tgz"] {
+  for name in ["python.tar.gz","system.tgz","python.tgz"] {
    let archive = root.appendingPathComponent(name)
    let work = try ArchiveEngine.workspace(in:root)
    let (index,source) = try ArchiveEngine.resolve(archive,in:work,control:token)
@@ -47,6 +47,12 @@ import Foundation
 
   try rejects("truncated .tar.gz") { let w = try ArchiveEngine.workspace(in:root); _ = try ArchiveEngine.resolve(root.appendingPathComponent("truncated.tar.gz"),in:w,control:token) }
   print("PASS reject: truncated .tar.gz")
+  do {
+   let w = try ArchiveEngine.workspace(in:root)
+   let (index,source) = try ArchiveEngine.resolve(root.appendingPathComponent("not-tar.tgz"),in:w,control:token)
+   try check(index.format == "gzip" && index.entries.count == 1 && source.lastPathComponent == "not-tar.tgz" && (try fm.contentsOfDirectory(atPath:w.path)).isEmpty,".tgz without TAR stays a gzip member")
+   print("PASS .tgz without TAR opens as gzip member")
+  }
 
   // Create .tar.gz from files and read it back with the system tar.
   let stage = try ArchiveEngine.workspace(in:root)

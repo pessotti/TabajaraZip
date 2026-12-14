@@ -158,6 +158,6 @@ Validação final: `test.sh`, `test-workspace.sh` e `test-opening-extraction.sh`
 
 Verificado em Linux (Ubuntu 24.04, Swift 6.0, 7-Zip 23.01), com módulos de compatibilidade só para teste (`Darwin`/`CryptoKit`). Pendente no Mac: compilação do app/extensão, suítes com AppKit e conferência na interface.
 
-- `test-tar-gz.sh`: `.tar.gz` do Python (com `./`) e `.tgz` do `tar` do sistema; Unicode, curingas literais, pasta vazia, arquivo vazio, bit 755; extração total e parcial; `.tar.gz` truncado rejeitado; criação lida pelo `tar` do sistema; edição/salvamento no próprio `.tar.gz`, cancelamento preservando o original; conversão `.tar.gz` → ZIP → `.tgz`; nomes compostos.
+- `test-tar-gz.sh`: `.tar.gz` do Python (com `./`), `.tgz` do `tar` do sistema e `.tgz` do Python (nome interno `x.tgz` no cabeçalho gzip); `.tgz` sem TAR aberto como membro gzip; Unicode, curingas literais, pasta vazia, arquivo vazio, bit 755; extração total e parcial; `.tar.gz` truncado rejeitado; criação lida pelo `tar` do sistema; edição/salvamento no próprio `.tar.gz`, cancelamento preservando o original; conversão `.tar.gz` → ZIP → `.tgz`; nomes compostos.
 - `TABAJARA_LARGE_TGZ_TEST=1`: TAR de 4 GiB + 12 KiB dentro de gzip abre corretamente; sem a correção falhava com "Tamanho inesperado".
 - Sem regressão no Linux: `EngineTests`, `test-colon-names.sh`, `test-diagnostics.sh`.

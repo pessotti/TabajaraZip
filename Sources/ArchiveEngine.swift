@@ -450,14 +450,23 @@ enum ArchiveEngine {
     }
     static func resolve(_ url: URL, in directory: URL, password: String? = nil, control: JobControl = JobControl()) throws -> (ArchiveIndex,URL) {
         var index = try list(url,password:password,control:control)
-        if ["gzip","bzip2","xz"].contains(index.format), index.entries.count == 1, let inner = index.entries.first, inner.path.lowercased().hasSuffix(".tar") {
+        // Some writers (Python's tarfile, for example) store "x.tgz" as the gzip member name, so a
+        // .tgz/.tar.gz file name also marks the content as TAR when the stored name does not.
+        let namedTar = index.entries.first?.path.lowercased().hasSuffix(".tar") == true
+        let tarByFileName = index.format == "gzip" && writeFormat(for:url) == "tgz"
+        if ["gzip","bzip2","xz"].contains(index.format), index.entries.count == 1, let inner = index.entries.first, namedTar || tarByFileName {
             let source = directory.appendingPathComponent("content-" + UUID().uuidString + ".tar")
             // Gzip stores the original size modulo 2^32 (ISIZE), so the listed size is wrong for
             // TARs of 4 GiB or more. The decoder verifies gzip CRC and length while streaming.
             var inner = inner; if index.format == "gzip" { inner.size = -1 }
             try materialize(inner,archive:url,password:password,to:source,control:control)
             let format = index.format == "gzip" ? "tgz" : index.format == "bzip2" ? "tbz2" : "txz"
-            index = try list(source,password:password,control:control); index.format = format
+            do { index = try list(source,password:password,control:control) }
+            catch where !namedTar && !(error is CancellationError) {
+                // Only the file name suggested a TAR: keep showing the gzip member instead of failing.
+                removeTemporary(source); return (index,url)
+            }
+            index.format = format
             return (index,source)
         }
         return (index,url)

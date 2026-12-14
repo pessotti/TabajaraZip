@@ -22,6 +22,11 @@ for path,data in files.items():
 with tarfile.open(root/'python.tar.gz','w:gz') as t: t.add(src,arcname='./projeto')
 # System tar writer (GNU tar on Linux, bsdtar on macOS), saved as .tgz
 subprocess.run(['tar','-czf',str(root/'system.tgz'),'-C',str(root/'src'),'projeto'],check=True)
+# Python stores "python.tgz" as the gzip member name; the TAR must still be found
+with tarfile.open(str(root/'python.tgz'),'w:gz') as t: t.add(src,arcname='projeto')
+# A .tgz whose gzip member is named nota.txt and holds no TAR still opens as that member
+import gzip
+with open(root/'not-tar.tgz','wb') as raw, gzip.GzipFile(filename='nota.txt',mode='wb',fileobj=raw) as g: g.write(b'just text')
 (root/'manifest.json').write_text(json.dumps({'projeto/'+k:v for k,v in files.items()},ensure_ascii=False),encoding='utf-8')
 data=(root/'python.tar.gz').read_bytes(); (root/'truncated.tar.gz').write_bytes(data[:len(data)//2])
 if os.environ.get('TABAJARA_LARGE_TGZ_TEST')=='1':
