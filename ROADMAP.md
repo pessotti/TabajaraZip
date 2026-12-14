@@ -1,4 +1,4 @@
-# Implementação do roadmap — TabajaraZip 2.6.1
+# Implementação do roadmap — TabajaraZip 2.7.0
 
 | Etapa proposta | Implementado |
 | --- | --- |
@@ -60,6 +60,48 @@
 - Verificação de todo o conjunto antes de publicar, cancelamento e reversão das partes já movidas em caso de falha.
 - Conjuntos existentes preservados; alterações exigem outro nome. Segmentação binária antiga permanece separada.
 - Motor RAR externo selecionável em Ajustes → Avançado; executável proprietário não acompanha o app nem o repositório.
+
+## Diagnósticos persistentes — 2.6.2
+
+- Registros JSON locais com permissões privadas, rotação limitada e escrita concorrente segura.
+- Logger compartilhado por interface, CLI, Atalhos, Quick Look, prévias, lote, preferências e limpeza/rollback; falha do logger não interrompe a operação.
+- Senhas e conteúdo privado excluídos dos diagnósticos; logs fora do Git e da distribuição.
+
+## Extração de ZIPs com muitos arquivos — 2.6.3
+
+- Extração ZIP em fluxo único, com verificação de CRC individual antes de modificar o destino.
+- Seleção de ancestrais por percurso de pais, sem comparação quadrática de caminhos; normalização Unicode original preservada.
+- Colisões na extração parcial resultam em erro com rollback.
+
+## Edição de pastas grandes — 2.6.4
+
+- Resumo de alterações reutilizado até a lista mudar; painel de removidos renderizado sob demanda.
+- Remoções gravadas por lista UTF-8, sem limite de argumentos, agrupando subpastas removidas por completo.
+- Preparação em fluxo único ao renomear, converter ou recriar ZIPs, inclusive com ZipCrypto; exclusão pura com senha mantida não extrai os membros.
+
+## Nomes com dois-pontos — 2.6.5
+
+- Nomes POSIX com `:` aceitos em compactação, extração e exclusão (ex.: `php_errors_::1.log`).
+- Unidades Windows, caminhos absolutos, travessia `..`, barras invertidas e caracteres de controle continuam bloqueados.
+
+## Varredura de compactação e extração — 2.6.6
+
+- TARs com raiz `.`/`./...` e ZIPs Windows com barras invertidas aceitos, mantendo as proteções de caminho.
+- Links simbólicos quebrados tratados como conflito e nunca seguidos na escrita; publicação sem sobrescrita.
+- Cancelamento com substituições repetidas preserva o original; journal no volume de destino mantém as cópias se a restauração falhar.
+- Pastas de trabalho órfãs removidas após falha de abertura; arraste para o Finder publica a saída preparada com segurança.
+
+## Permissões e metadado Icon — 2.6.7
+
+- Bits POSIX de leitura/escrita/execução preservados em cópia, staging, gravação e extração; bits especiais de privilégio não restaurados.
+- Componentes `Icon\r` e `._Icon\r` permitidos como exceção única entre nomes com caracteres de controle.
+- Pastas somente leitura em 7z (`RD`) identificadas corretamente.
+
+## Abertura com extração rápida — 2.7.0
+
+- Diálogo nativo antes de carregar o editor ao abrir pelo Finder, recentes ou painel Abrir; arquivo já aberto continua focando a janela existente.
+- Destino ao lado do ZIP ou subpasta condicional conforme as raízes do índice, incluindo pastas implícitas.
+- Progresso, cancelamento, senha e conflitos; o app encerra após sucesso somente se não havia janelas anteriores.
 
 ## Extração de muitos arquivos em TAR e 7z (próxima versão)
 
