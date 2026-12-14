@@ -154,10 +154,10 @@ Validação:
 
 Validação final: `test.sh`, `test-workspace.sh` e `test-opening-extraction.sh` concluídos com código 0. Na interface instalada, abertura pelo Finder sem janelas encerrou o aplicativo após extrair; com janela inicial ou editor já aberto, a janela anterior permaneceu. Verificados também Abrir arquivo e conflito com tamanho/data. A saída sem mudanças pendentes usa resposta imediata do AppKit para evitar permanecer aguardando encerramento.
 
-## TAR + Gzip (próxima versão)
+## TAR comprimido: Gzip, Bzip2 e XZ (próxima versão)
 
 Verificado em Linux (Ubuntu 24.04, Swift 6.0, 7-Zip 23.01), com módulos de compatibilidade só para teste (`Darwin`/`CryptoKit`). Pendente no Mac: compilação do app/extensão, suítes com AppKit e conferência na interface.
 
-- `test-tar-gz.sh`: `.tar.gz` do Python (com `./`), `.tgz` do `tar` do sistema e `.tgz` do Python (nome interno `x.tgz` no cabeçalho gzip); `.tgz` sem TAR aberto como membro gzip; Unicode, curingas literais, pasta vazia, arquivo vazio, bit 755; extração total e parcial; `.tar.gz` truncado rejeitado; criação lida pelo `tar` do sistema; edição/salvamento no próprio `.tar.gz`, cancelamento preservando o original; conversão `.tar.gz` → ZIP → `.tgz`; nomes compostos.
+- `test-compressed-tar.sh`, para gzip, bzip2 e xz: arquivos do Python com sufixo longo (com `./`) e curto, e do `tar` do sistema com sufixo curto (além de `.tbz`); Unicode, curingas literais, pasta e arquivo vazios, bit 755; extração total e parcial; arquivo truncado rejeitado; `.tgz` sem TAR aberto como membro gzip; criação com o compressor correto, lida pelo `tar` do sistema; edição/salvamento no próprio arquivo, cancelamento preservando o original; conversão para ZIP e de volta; nomes compostos.
 - `TABAJARA_LARGE_TGZ_TEST=1`: TAR de 4 GiB + 12 KiB dentro de gzip abre corretamente; sem a correção falhava com "Tamanho inesperado".
 - Sem regressão no Linux: `EngineTests`, `test-colon-names.sh`, `test-diagnostics.sh`.

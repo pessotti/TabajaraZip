@@ -61,12 +61,12 @@
 - Conjuntos existentes preservados; alterações exigem outro nome. Segmentação binária antiga permanece separada.
 - Motor RAR externo selecionável em Ajustes → Avançado; executável proprietário não acompanha o app nem o repositório.
 
-## TAR + Gzip (próxima versão)
+## TAR comprimido: Gzip, Bzip2 e XZ (próxima versão)
 
-- `.tar.gz` e `.tgz` tratados como o mesmo formato (`tgz`) em abrir, listar, extrair, compactar, converter e salvar.
-- Salvar um `.tar.gz` aberto grava no próprio arquivo, sem forçar Salvar como; o nome sugerido mantém `.tar.gz` e o painel aceita esse sufixo.
-- Pasta de extração, extração em lote e "Manter ambos" tratam `.tar.gz` como uma extensão só (`fotos.tar.gz` → `fotos`, `copia (2).tar.gz`).
-- `.tgz`/`.tar.gz` reconhecido como TAR também quando o cabeçalho gzip guarda outro nome (ex.: `x.tgz`, gerado pelo Python); se o conteúdo não for TAR, abre como membro gzip.
-- TAR interno de 4 GiB ou mais: o tamanho do gzip (ISIZE, módulo 2³²) não é mais usado como esperado.
+- `.tar.gz`/`.tgz`, `.tar.bz2`/`.tbz2`/`.tbz` e `.tar.xz`/`.txz` tratados como `tgz`, `tbz2` e `txz` em abrir, listar, extrair, compactar, converter e salvar.
+- Salvar um `.tar.gz`/`.tar.bz2`/`.tar.xz` aberto grava no próprio arquivo, sem forçar Salvar como; o nome sugerido mantém o sufixo longo e o painel o aceita.
+- Pasta de extração, extração em lote e "Manter ambos" tratam o sufixo composto como uma extensão só (`fotos.tar.xz` → `fotos`, `copia (2).tar.bz2`).
+- Reconhecido como TAR também quando o cabeçalho gzip guarda outro nome (ex.: `x.tgz`, gerado pelo Python); se o conteúdo não for TAR, abre como membro do compressor.
+- TAR interno de 4 GiB ou mais em gzip: o tamanho do gzip (ISIZE, módulo 2³²) não é mais usado como esperado.
 - CLI: `list` mostra os membros do TAR interno; `create`/`convert` sem `--format` usam o formato do nome do destino.
-- Quick Look e tipos de documento declaram `org.gnu.gnu-zip-tar-archive` e gzip.
+- Quick Look declara `org.gnu.gnu-zip-tar-archive`, gzip, bzip2 e xz e abre o TAR interno; tipos de documento incluem `org.gnu.gnu-zip-tar-archive`.

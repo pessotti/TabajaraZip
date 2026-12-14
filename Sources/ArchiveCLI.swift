@@ -23,7 +23,7 @@ enum ArchiveCLI {
             switch command {
             case "list":
                 guard args.count == 1 else { throw ArchiveError(help) }
-                // Resolve compressed TARs (.tar.gz/.tgz) so the listing shows their members, as for .tar.
+                // Resolve compressed TARs (.tar.gz/.tar.bz2/.tar.xz) so the listing shows their members, as for .tar.
                 let stage = try ArchiveEngine.workspace(); defer { ArchiveEngine.removeTemporary(stage) }
                 let (index,_) = try ArchiveEngine.resolve(URL(fileURLWithPath:args[0]),in:stage,password:password,control:control)
                 let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]; print(String(decoding:try encoder.encode(index.entries),as:UTF8.self))
@@ -72,7 +72,7 @@ enum ArchiveCLI {
     --cli split ARQUIVO PASTA TAMANHO_MB       Divide em .001, .002…
     --cli join PRIMEIRO.001 DESTINO           Reúne volumes
     Opções: --format zip|7z|rar|tar|tgz|tbz2|txz --level 0|1|5|9
-            Sem --format, o formato vem do nome do destino (.tar.gz/.tgz → tgz); padrão zip.
+            Sem --format, o formato vem do nome do destino (.tar.gz → tgz, .tar.bz2 → tbz2, .tar.xz → txz); padrão zip.
             --volume-size MB (ZIP/7z/RAR nativos)
             --encrypt --include '*.pdf;*.txt' --exclude '*.tmp'
     Senha: TABAJARA_PASSWORD_STDIN=1, com a senha na primeira linha da entrada padrão.

@@ -193,20 +193,25 @@ enum ArchiveEngine {
     static let fm = FileManager.default
     static let writableFormats = ["zip","7z","rar","tar","tgz","tbz2","txz"]
     /// Compound suffixes whose last component alone ("gz") does not name the archive format.
-    static let compoundExtensions = ["tar.gz":"tgz"]
-    /// "tar.gz" for x.tar.gz, otherwise the lowercased last extension.
+    static let compoundExtensions = ["tar.gz":"tgz","tar.bz2":"tbz2","tar.xz":"txz"]
+    /// Single extensions that name a writable format under another spelling.
+    static let formatAliases = ["tbz":"tbz2"]
+    /// Compressor wrapping the TAR of each compressed-TAR format, as 7-Zip reports it.
+    static let tarCompressors = ["tgz":"gzip","tbz2":"bzip2","txz":"xz"]
+    /// "tar.gz"/"tar.bz2"/"tar.xz" for compound names, otherwise the lowercased last extension.
     static func archiveExtension(_ url: URL) -> String {
         let name = url.lastPathComponent.lowercased()
         if let compound = compoundExtensions.keys.first(where:{ name.hasSuffix("." + $0) && name.count > $0.count + 1 }) { return compound }
         return url.pathExtension.lowercased()
     }
-    /// Write format implied by a file name (x.tar.gz and x.tgz are both "tgz"); nil when not writable.
+    /// Write format implied by a file name (x.tar.gz and x.tgz are both "tgz"; .tar.bz2/.tbz/.tbz2 are
+    /// "tbz2"; .tar.xz/.txz are "txz"); nil when not writable.
     static func writeFormat(for url: URL) -> String? {
         let ext = archiveExtension(url)
-        let format = compoundExtensions[ext] ?? ext
+        let format = compoundExtensions[ext] ?? formatAliases[ext] ?? ext
         return writableFormats.contains(format) ? format : nil
     }
-    /// File name without its archive extension, keeping compound suffixes together (x.tar.gz → x).
+    /// File name without its archive extension, keeping compound suffixes together (x.tar.gz, x.tar.xz → x).
     static func archiveStem(_ url: URL) -> String {
         let name = url.lastPathComponent, ext = archiveExtension(url)
         guard !ext.isEmpty else { return name }
@@ -451,16 +456,16 @@ enum ArchiveEngine {
     static func resolve(_ url: URL, in directory: URL, password: String? = nil, control: JobControl = JobControl()) throws -> (ArchiveIndex,URL) {
         var index = try list(url,password:password,control:control)
         // Some writers (Python's tarfile, for example) store "x.tgz" as the gzip member name, so a
-        // .tgz/.tar.gz file name also marks the content as TAR when the stored name does not.
+        // .tgz/.tar.gz (.tbz2/.tar.bz2, .txz/.tar.xz) file name also marks the content as TAR.
         let namedTar = index.entries.first?.path.lowercased().hasSuffix(".tar") == true
-        let tarByFileName = index.format == "gzip" && writeFormat(for:url) == "tgz"
+        let tarByFileName = writeFormat(for:url).flatMap { tarCompressors[$0] } == index.format
         if ["gzip","bzip2","xz"].contains(index.format), index.entries.count == 1, let inner = index.entries.first, namedTar || tarByFileName {
             let source = directory.appendingPathComponent("content-" + UUID().uuidString + ".tar")
             // Gzip stores the original size modulo 2^32 (ISIZE), so the listed size is wrong for
             // TARs of 4 GiB or more. The decoder verifies gzip CRC and length while streaming.
             var inner = inner; if index.format == "gzip" { inner.size = -1 }
             try materialize(inner,archive:url,password:password,to:source,control:control)
-            let format = index.format == "gzip" ? "tgz" : index.format == "bzip2" ? "tbz2" : "txz"
+            let format = tarCompressors.first { $0.value == index.format }!.key
             do { index = try list(source,password:password,control:control) }
             catch where !namedTar && !(error is CancellationError) {
                 // Only the file name suggested a TAR: keep showing the gzip member instead of failing.

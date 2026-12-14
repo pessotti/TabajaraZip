@@ -520,12 +520,15 @@ enum ArchiveViewMode: String, CaseIterable, Identifiable {
             let p = NSSavePanel()
             let originalName = archiveURL?.lastPathComponent ?? "Arquivo Tabajara"
             let stem = originalName.replacingOccurrences(of:"\\.part[0-9]+\\.rar$|\\.7z\\.[0-9]+$",with:"",options:.regularExpression)
-            // Keep the .tar.gz spelling the user already had when the format stays TAR + Gzip.
-            let suffix = options.format == "tgz" && archiveURL.map({ ArchiveEngine.archiveExtension($0) == "tar.gz" }) == true ? "tar.gz" : options.format
+            // Keep the .tar.gz/.tar.bz2/.tar.xz spelling the user already had when the format stays the same.
+            let currentExtension = archiveURL.map(ArchiveEngine.archiveExtension) ?? ""
+            let suffix = ArchiveEngine.compoundExtensions[currentExtension] == options.format ? currentExtension : options.format
             p.nameFieldStringValue = (stem != originalName ? stem : archiveURL.map(ArchiveEngine.archiveStem) ?? "Arquivo Tabajara") + "." + suffix
             if options.volumeMB != nil { p.message = "Todas as partes serão criadas nesta pasta. Escolha um novo nome se já existir um conjunto de volumes." }
-            // Gzip is also allowed for TAR + Gzip so that a typed name ending in .tar.gz is accepted as is.
-            p.allowedContentTypes = options.format == "tgz" ? [UTType(filenameExtension:"tgz") ?? .data,.gzip] : [UTType(filenameExtension:options.format) ?? .data]
+            // The compressor's type is also allowed for compressed TARs, so a typed name ending in
+            // .tar.gz/.tar.bz2/.tar.xz is accepted as is.
+            let compressorExtension = ["tgz":"gz","tbz2":"bz2","txz":"xz"][options.format]
+            p.allowedContentTypes = ([options.format] + (compressorExtension.map { [$0] } ?? [])).map { UTType(filenameExtension:$0) ?? .data }
             guard p.runModal() == .OK, let u = p.url else { return }; dest = u
         }
         guard let destination = dest else { return }

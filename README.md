@@ -14,7 +14,7 @@ Requer **Mac com Apple Silicon e macOS 14 ou posterior**. O aplicativo distribu�
 
 ## Recursos
 
-- Abrir ZIP, 7z, RAR, TAR e outros formatos reconhecidos pelo 7-Zip; gravar ZIP, 7z, RAR5, TAR, TAR + Gzip (.tar.gz/.tgz), TBZ2 e TXZ (RAR requer ferramenta oficial separada).
+- Abrir ZIP, 7z, RAR, TAR e outros formatos reconhecidos pelo 7-Zip; gravar ZIP, 7z, RAR5, TAR, TAR comprimido com Gzip, Bzip2 ou XZ (.tar.gz/.tgz, .tar.bz2/.tbz2, .tar.xz/.txz) (RAR requer ferramenta oficial separada).
 - Volumes nativos ZIP (`.z01` + `.zip`), 7z (`.7z.001`) e RAR (`.partNN.rar`), com tamanho configurável e verificação de integridade.
 - Janelas independentes; abrir novamente o mesmo arquivo foca a janela existente.
 - Visualizações de lista, pastas expansíveis, colunas e ícones, selecionadas na toolbar personalizável.
