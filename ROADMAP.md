@@ -102,3 +102,12 @@
 - Diálogo nativo antes de carregar o editor ao abrir pelo Finder, recentes ou painel Abrir; arquivo já aberto continua focando a janela existente.
 - Destino ao lado do ZIP ou subpasta condicional conforme as raízes do índice, incluindo pastas implícitas.
 - Progresso, cancelamento, senha e conflitos; o app encerra após sucesso somente se não havia janelas anteriores.
+
+## Extração de muitos arquivos em TAR e 7z (próxima versão)
+
+- O fluxo único da 2.6.3, antes restrito a ZIP, agora atende também TAR, TAR comprimido (`.tgz`/`.tbz2`/`.txz`, pelo TAR interno) e 7z, incluindo 7z sólido e AES com ou sem cabeçalhos criptografados. Antes era um processo do motor por arquivo.
+- Verificação: ordem do arquivo, tamanho por membro e total, CRC quando o formato o guarda (ZIP/7z). TAR não tem CRC: valem os tamanhos, como no caminho por membro.
+- Publicação no destino: o conteúdo preparado é movido em vez de copiado quando está no mesmo volume; em outro volume, continua a cópia cancelável.
+- Permissões restauradas em tempo linear: os itens são agrupados por raiz uma vez, sem comparar cada raiz com todos os caminhos.
+- Conversões e regravações a partir de TAR/7z também leem a origem num único fluxo.
+- RAR continua item a item, exceto o metadado `Icon\r`.
