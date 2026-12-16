@@ -515,13 +515,20 @@ enum ArchiveViewMode: String, CaseIterable, Identifiable {
         if !synced, !external.isEmpty { checkExternalEdits { [weak self] in self?.save(as:saveAs,synced:true) }; return }
         guard sourcePassword() else { return }
         var dest = archiveURL
-        if saveAs || (dest != nil && dest!.pathExtension.lowercased() != options.format) || options.volumeMB != nil || archiveURL?.lastPathComponent.range(of:"\\.part[0-9]+\\.rar$",options:.regularExpression) != nil || dest == nil || !editableFormat || (dest != nil && !["zip","7z","rar","tar","tgz","tbz2","txz"].contains(dest!.pathExtension.lowercased())) {
+        // x.tar.gz and x.tgz are both written as "tgz"; compare the format named by the file, not its last extension.
+        if saveAs || (dest != nil && ArchiveEngine.writeFormat(for:dest!) != options.format) || options.volumeMB != nil || archiveURL?.lastPathComponent.range(of:"\\.part[0-9]+\\.rar$",options:.regularExpression) != nil || dest == nil || !editableFormat {
             let p = NSSavePanel()
             let originalName = archiveURL?.lastPathComponent ?? "Arquivo Tabajara"
             let stem = originalName.replacingOccurrences(of:"\\.part[0-9]+\\.rar$|\\.7z\\.[0-9]+$",with:"",options:.regularExpression)
-            p.nameFieldStringValue = (stem != originalName ? stem : archiveURL?.deletingPathExtension().lastPathComponent ?? "Arquivo Tabajara") + "." + options.format
+            // Keep the .tar.gz/.tar.bz2/.tar.xz spelling the user already had when the format stays the same.
+            let currentExtension = archiveURL.map(ArchiveEngine.archiveExtension) ?? ""
+            let suffix = ArchiveEngine.compoundExtensions[currentExtension] == options.format ? currentExtension : options.format
+            p.nameFieldStringValue = (stem != originalName ? stem : archiveURL.map(ArchiveEngine.archiveStem) ?? "Arquivo Tabajara") + "." + suffix
             if options.volumeMB != nil { p.message = "Todas as partes serão criadas nesta pasta. Escolha um novo nome se já existir um conjunto de volumes." }
-            p.allowedContentTypes = [UTType(filenameExtension:options.format) ?? .data]
+            // The compressor's type is also allowed for compressed TARs, so a typed name ending in
+            // .tar.gz/.tar.bz2/.tar.xz is accepted as is.
+            let compressorExtension = ["tgz":"gz","tbz2":"bz2","txz":"xz"][options.format]
+            p.allowedContentTypes = ([options.format] + (compressorExtension.map { [$0] } ?? [])).map { UTType(filenameExtension:$0) ?? .data }
             guard p.runModal() == .OK, let u = p.url else { return }; dest = u
         }
         guard let destination = dest else { return }
@@ -767,7 +774,7 @@ enum ArchiveViewMode: String, CaseIterable, Identifiable {
                 do {
                     let working = try ArchiveEngine.workspace(); defer { try? FileManager.default.removeItem(at:working) }
                     let (index,source) = try ArchiveEngine.resolve(url,in:working,password:pass,control:control)
-                    let folder = ArchiveEngine.unique(dest.appendingPathComponent(url.deletingPathExtension().lastPathComponent))
+                    let folder = ArchiveEngine.unique(dest.appendingPathComponent(ArchiveEngine.archiveStem(url)))
                     try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
                     do { try ArchiveEngine.extract(entries:index.entries,archive:source,password:pass,destination:folder,conflict:policy,control:control,progress:{_,_ in}) }
                     catch { try? FileManager.default.removeItem(at:folder); throw error }

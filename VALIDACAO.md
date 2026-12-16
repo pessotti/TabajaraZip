@@ -167,3 +167,11 @@ Verificado em Linux (Ubuntu 24.04, Swift 6.0, 7-Zip 23.01), com módulos de comp
 
 - `test-bulk-formats.sh`: TAR com `./`, `.tar.gz`, 7z, 7z sólido, 7z AES e 7z AES com cabeçalhos criptografados; 2.002 arquivos num único processo; conteúdo, Unicode/curingas, arquivo e pasta vazios, modo 755; seleção parcial com renomeação, duplicata e edição; fluxo corrompido (CRC no 7z) e truncado (tamanho no TAR) sem alterar o destino; cancelamento; senha incorreta; 1.500 itens na raiz; conversão TGZ → ZIP num único fluxo.
 - Sem regressão no Linux: `EngineTests`, `test-colon-names.sh`, `test-diagnostics.sh`, `DSStoreTests`, `SaveSummaryTests`; `test-bulk-extraction.sh` até a etapa em que o Foundation do Linux falha (igual ao `main`).
+
+## TAR comprimido: Gzip, Bzip2 e XZ (próxima versão)
+
+Verificado em Linux (Ubuntu 24.04, Swift 6.0, 7-Zip 23.01), com módulos de compatibilidade só para teste (`Darwin`/`CryptoKit`). Pendente no Mac: compilação do app/extensão, suítes com AppKit e conferência na interface.
+
+- `test-compressed-tar.sh`, para gzip, bzip2 e xz: arquivos do Python com sufixo longo (com `./`) e curto, e do `tar` do sistema com sufixo curto (além de `.tbz`); Unicode, curingas literais, pasta e arquivo vazios, bit 755; extração total e parcial; arquivo truncado rejeitado; `.tgz` sem TAR aberto como membro gzip; criação com o compressor correto, lida pelo `tar` do sistema; edição/salvamento no próprio arquivo, cancelamento preservando o original; conversão para ZIP e de volta; nomes compostos.
+- `TABAJARA_LARGE_TGZ_TEST=1`: TAR de 4 GiB + 12 KiB dentro de gzip abre corretamente; sem a correção falhava com "Tamanho inesperado".
+- Sem regressão no Linux: `EngineTests`, `test-colon-names.sh`, `test-diagnostics.sh`.

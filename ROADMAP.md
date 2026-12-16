@@ -111,3 +111,13 @@
 - Permissões restauradas em tempo linear: os itens são agrupados por raiz uma vez, sem comparar cada raiz com todos os caminhos.
 - Conversões e regravações a partir de TAR/7z também leem a origem num único fluxo.
 - RAR continua item a item, exceto o metadado `Icon\r`.
+
+## TAR comprimido: Gzip, Bzip2 e XZ (próxima versão)
+
+- `.tar.gz`/`.tgz`, `.tar.bz2`/`.tbz2`/`.tbz` e `.tar.xz`/`.txz` tratados como `tgz`, `tbz2` e `txz` em abrir, listar, extrair, compactar, converter e salvar.
+- Salvar um `.tar.gz`/`.tar.bz2`/`.tar.xz` aberto grava no próprio arquivo, sem forçar Salvar como; o nome sugerido mantém o sufixo longo e o painel o aceita.
+- Pasta de extração, extração em lote e "Manter ambos" tratam o sufixo composto como uma extensão só (`fotos.tar.xz` → `fotos`, `copia (2).tar.bz2`).
+- Reconhecido como TAR também quando o cabeçalho gzip guarda outro nome (ex.: `x.tgz`, gerado pelo Python); se o conteúdo não for TAR, abre como membro do compressor.
+- TAR interno de 4 GiB ou mais em gzip: o tamanho do gzip (ISIZE, módulo 2³²) não é mais usado como esperado.
+- CLI: `list` mostra os membros do TAR interno; `create`/`convert` sem `--format` usam o formato do nome do destino.
+- Quick Look declara `org.gnu.gnu-zip-tar-archive`, gzip, bzip2 e xz e abre o TAR interno; tipos de documento incluem `org.gnu.gnu-zip-tar-archive`.
