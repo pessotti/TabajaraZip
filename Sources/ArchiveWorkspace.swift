@@ -31,7 +31,7 @@ import QuickLookUI
         if showsWindows { controller.showWindow(nil); controller.window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true) }
         return controller
     }
-    @discardableResult func openArchive(_ url: URL, password: String? = nil) -> ArchiveWindowController {
+    @discardableResult func openArchive(_ url: URL, password: String? = nil, restoringLastArchive: Bool = false) -> ArchiveWindowController {
         if let existing = controllers.first(where:{ controller in
             guard let current = controller.pendingOpenURL ?? controller.archiveDocument.archiveURL else { return false }
             return Self.sameFile(current,url)
@@ -46,39 +46,78 @@ import QuickLookUI
         activeDocument = controller.archiveDocument
         if showsWindows { controller.showWindow(nil); controller.window?.makeKeyAndOrderFront(nil) }
         controller.pendingOpenURL = url
-        if showsWindows && url.pathExtension.lowercased() == "zip" {
+        guard !restoringLastArchive, url.pathExtension.lowercased() == "zip" else {
+            controller.archiveDocument.open(url,password:password)
+            return controller
+        }
+
+        let action = preferences.values.zipOpeningAction
+        let reusedWindow = previousWindows.contains(ObjectIdentifier(controller))
+        let hadPreviousWindows = !previousWindows.isEmpty
+        switch action {
+        case .editor:
+            controller.archiveDocument.open(url,password:password)
+        case .extract, .extractAsFolder:
+            extractOnOpening(url, action: action, password: password, controller: controller,
+                             reusedWindow: reusedWindow, hadPreviousWindows: hadPreviousWindows)
+        case .ask:
+            guard showsWindows, let window = controller.window else {
+                controller.archiveDocument.open(url,password:password)
+                return controller
+            }
             controller.openingRequestActive = true
-            let alert = NSAlert(); alert.messageText = url.lastPathComponent
-            alert.informativeText = "Escolha como abrir o ZIP. A extração será feita na pasta onde ele está. " + (previousWindows.isEmpty ? "O aplicativo será encerrado após o sucesso." : "As janelas que já estavam abertas serão mantidas.")
-            alert.addButton(withTitle:"Extrair"); alert.addButton(withTitle:"Extrair como pasta"); alert.addButton(withTitle:"Abrir arquivo"); alert.addButton(withTitle:"Cancelar")
-            alert.buttons[0].keyEquivalent = ""; alert.buttons[2].keyEquivalent = "\r"; alert.buttons[3].keyEquivalent = "\u{1b}"
-            alert.beginSheetModal(for:controller.window!) { [weak self,weak controller] response in
+            let alert = NSAlert()
+            alert.messageText = url.lastPathComponent
+            alert.informativeText = "Escolha como abrir o ZIP. A extração será feita na pasta onde ele está. " + (hadPreviousWindows ? "As janelas que já estavam abertas serão mantidas." : "O aplicativo será encerrado após o sucesso.")
+            alert.addButton(withTitle:"Extrair")
+            alert.addButton(withTitle:"Extrair como pasta")
+            alert.addButton(withTitle:"Abrir arquivo")
+            alert.addButton(withTitle:"Cancelar")
+            alert.buttons[0].keyEquivalent = ""
+            alert.buttons[2].keyEquivalent = "\r"
+            alert.buttons[3].keyEquivalent = "\u{1b}"
+            alert.beginSheetModal(for:window) { [weak self, weak controller] response in
                 guard let self, let controller else { return }
-                if response == .alertThirdButtonReturn {
+                switch response {
+                case .alertThirdButtonReturn:
                     controller.openingRequestActive = false
                     controller.archiveDocument.open(url,password:password)
-                } else if response == .alertFirstButtonReturn || response == .alertSecondButtonReturn {
-                    controller.archiveDocument.extractOnOpening(url,asFolder:response == .alertSecondButtonReturn,password:password) { [weak controller] success in
-                        guard let controller else { return }
-                        controller.openingRequestActive = false; controller.pendingOpenURL = nil
-                        if success {
-                            let others = self.controllers.filter { $0 !== controller }
-                            if previousWindows.isEmpty && others.isEmpty {
-                                // Leave the completion callback before asking AppKit to terminate.
-                                DispatchQueue.main.async {
-                                    guard self.controllers.allSatisfy({ $0 === controller }) else { controller.close(); return }
-                                    NSApp.terminate(nil)
-                                }
-                            }
-                            else if !previousWindows.contains(ObjectIdentifier(controller)) { controller.close() }
-                        }
-                    }
-                } else { controller.openingRequestActive = false; controller.pendingOpenURL = nil }
-                self.activeDocument = controller.archiveDocument
+                case .alertFirstButtonReturn, .alertSecondButtonReturn:
+                    let choice: ZIPOpeningAction = response == .alertFirstButtonReturn ? .extract : .extractAsFolder
+                    self.extractOnOpening(url, action: choice, password: password, controller: controller,
+                                          reusedWindow: reusedWindow, hadPreviousWindows: hadPreviousWindows)
+                default:
+                    controller.openingRequestActive = false
+                    controller.pendingOpenURL = nil
+                }
             }
-        } else { controller.archiveDocument.open(url,password:password) }
+        }
         return controller
     }
+
+    private func extractOnOpening(_ url: URL, action: ZIPOpeningAction, password: String?,
+                                  controller: ArchiveWindowController, reusedWindow: Bool, hadPreviousWindows: Bool) {
+        controller.openingRequestActive = true
+        controller.archiveDocument.extractOnOpening(url, asFolder: action == .extractAsFolder, password: password) { [weak self, weak controller] success in
+            guard let self, let controller else { return }
+            controller.openingRequestActive = false
+            controller.pendingOpenURL = nil
+            guard success else { return }
+            if self.showsWindows && !hadPreviousWindows {
+                DispatchQueue.main.async {
+                    guard self.controllers.contains(where: { $0 === controller }) else { return }
+                    if self.controllers.count == 1 {
+                        NSApp.terminate(nil)
+                    } else {
+                        controller.close()
+                    }
+                }
+            } else if !reusedWindow {
+                controller.close()
+            }
+        }
+    }
+
     static func sameFile(_ first: URL, _ second: URL) -> Bool {
         let a = first.standardizedFileURL.resolvingSymlinksInPath(), b = second.standardizedFileURL.resolvingSymlinksInPath()
         if a == b { return true }
@@ -91,7 +130,7 @@ import QuickLookUI
     }
     func welcomeIfNeeded() {
         guard controllers.isEmpty else { return }
-        if preferences.values.startup == "last", let path = preferences.defaults.string(forKey:"lastOpenedArchive"), FileManager.default.fileExists(atPath:path) { openArchive(URL(fileURLWithPath:path)) }
+        if preferences.values.startup == "last", let path = preferences.defaults.string(forKey:"lastOpenedArchive"), FileManager.default.fileExists(atPath:path) { openArchive(URL(fileURLWithPath:path), restoringLastArchive:true) }
         else { makeWindow() }
     }
     func activate(_ document: ArchiveDocument) { activeDocument = document }

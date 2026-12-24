@@ -36,6 +36,13 @@ struct AppSettingsView: View {
                 Picker("Abrir",selection:$preferences.values.startup) { Text("Tela inicial").tag("welcome"); Text("Último arquivo").tag("last") }
                 Text("Reabre apenas o arquivo salvo; alterações descartadas não são recuperadas.").font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                Picker("Ao abrir um ZIP", selection: $preferences.values.zipOpeningAction) {
+                    ForEach(ZIPOpeningAction.allCases, id: \.self) { action in
+                        Text(action.label).tag(action)
+                    }
+                }
+            }
             Section("Recentes") {
                 Picker("Quantidade de arquivos",selection:$preferences.values.recentLimit) { ForEach([5,10,15,25,50],id:\.self) { Text("\($0)").tag($0) } }
                 Button("Limpar recentes") { NotificationCenter.default.post(name:.clearArchiveRecents,object:nil) }

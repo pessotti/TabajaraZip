@@ -13,11 +13,18 @@ import SwiftUI
         let defaults = UserDefaults(suiteName:suite)!; defer { defaults.removePersistentDomain(forName:suite) }
         let store = AppPreferences(defaults:defaults)
         precondition(store.values == PreferenceValues())
+        precondition(store.values.zipOpeningAction == .ask)
         store.values.format = "7z"; store.values.compression = 9
         store.values.showHidden = false; store.values.foldersFirst = true; store.values.showExtensions = false
         store.values.previewByDefault = false; store.values.conflict = .keepBoth
         let loaded = AppPreferences(defaults:defaults)
         precondition(loaded.values == store.values)
+        precondition(loaded.values.zipOpeningAction == .ask && loaded.values.format == "7z")
+        for action in ZIPOpeningAction.allCases {
+            store.values.zipOpeningAction = action
+            let reloaded = AppPreferences(defaults:defaults)
+            precondition(reloaded.values.zipOpeningAction == action && reloaded.values.format == "7z")
+        }
         let root = try ArchiveEngine.workspace(); defer { try? FileManager.default.removeItem(at:root) }
         store.values.temporaryDirectory = root.path
         let doc = ArchiveDocument(storage:nil,preferences:store); defer { doc.timer?.invalidate() }
@@ -74,6 +81,7 @@ import SwiftUI
         precondition(doc.preferences.nameSize == 17 && doc.preferences.comfortableRows && doc.preferences.previewLimitMB == 5)
         defaults.set(["preservado.zip"],forKey:"recent"); store.reset(); await settle()
         precondition(store.values == PreferenceValues() && defaults.stringArray(forKey:"recent") == ["preservado.zip"])
+        precondition(store.values.zipOpeningAction == .ask)
         precondition(defaults.string(forKey:"appAppearance") == "system" && defaults.bool(forKey:ArchivePreferences.metadataKey))
         try doc.discardSessionForExit(); try startup.discardSessionForExit()
         print("PASS: preference persistence, defaults for new archives, live hidden/folder/name settings, sort persistence, extraction destinations, removal confirmation off with undo, recent limit, save review off, startup reopen, temporary root and reset preserving recents")

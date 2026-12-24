@@ -1,8 +1,27 @@
 import SwiftUI
 import AppKit
 
+enum ZIPOpeningAction: String, CaseIterable {
+    case ask, extract, extractAsFolder, editor
+
+    var label: String {
+        switch self {
+        case .ask: "Perguntar"
+        case .extract: "Extrair"
+        case .extractAsFolder: "Extrair como pasta"
+        case .editor: "Abrir direto no editor"
+        }
+    }
+}
+
 struct PreferenceValues: Codable, Equatable {
     var startup = "welcome"
+    // Optional in the persisted record so older preferences decode without a migration.
+    private var savedZIPOpeningAction: String?
+    var zipOpeningAction: ZIPOpeningAction {
+        get { savedZIPOpeningAction.flatMap(ZIPOpeningAction.init(rawValue:)) ?? .ask }
+        set { savedZIPOpeningAction = newValue == .ask ? nil : newValue.rawValue }
+    }
     var recentLimit = 15
     var confirmRemoval = true
     var nameSize = 13

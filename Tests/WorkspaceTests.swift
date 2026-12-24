@@ -19,6 +19,7 @@ import SwiftUI
         let entries = try ArchiveEngine.scan([input],prefix:"",staging:staging,control:JobControl())
         let firstURL = root.appendingPathComponent("Primeiro.zip"), secondURL = root.appendingPathComponent("Segundo.zip")
         for url in [firstURL,secondURL] { _ = try ArchiveEngine.write(entries:entries,originalEntries:[],archive:nil,destination:url,options:SaveOptions(),password:nil,originalPassword:nil,expectedStamp:nil,control:JobControl(),progress:{_,_ in}) }
+        preferences.values.zipOpeningAction = .editor
         let first = workspace.openArchive(firstURL)
         precondition(workspace.openArchive(firstURL) === first && workspace.controllers.count == 1)
         try await wait(first.archiveDocument)
@@ -50,6 +51,27 @@ import SwiftUI
         workspace.fallbackDocument.requestOpen(firstURL)
         precondition(workspace.controllers.count == 1)
         let reopened = workspace.controllers[0]; try await wait(reopened.archiveDocument); reopened.window?.close()
+        for action in [ZIPOpeningAction.extract, .extractAsFolder] {
+            let folder = root.appendingPathComponent(action.rawValue, isDirectory:true)
+            try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+            let archive = folder.appendingPathComponent("Teste.zip")
+            try FileManager.default.copyItem(at:firstURL,to:archive)
+            preferences.values.zipOpeningAction = action
+            let extraction = workspace.openArchive(archive)
+            try await wait(extraction.archiveDocument)
+            let destination = action == .extract ? folder : folder.appendingPathComponent("Teste")
+            let contents = try String(contentsOf:destination.appendingPathComponent("nota.txt"),encoding:.utf8)
+            precondition(contents == "janela independente" && !extraction.archiveDocument.opened)
+            precondition(workspace.controllers.isEmpty)
+        }
+        preferences.values.startup = "last"
+        defaults.set(firstURL.path,forKey:"lastOpenedArchive")
+        workspace.welcomeIfNeeded()
+        let restoredArchive = workspace.controllers[0]
+        try await wait(restoredArchive.archiveDocument)
+        precondition(restoredArchive.archiveDocument.archiveURL == firstURL)
+        restoredArchive.close()
+        print("PASS: automatic ZIP opening actions and startup restoration")
         print("PASS: independent windows and sessions, opening does not replace dirty documents, active-document routing, native close cleanup, outline expansion, column navigation, icons and persisted mode")
     }
 }
